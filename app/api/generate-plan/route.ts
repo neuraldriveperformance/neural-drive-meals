@@ -169,9 +169,9 @@ export async function POST(req: Request) {
 
     // MAP BUDGET LEVELS TO EXPLICIT CULINARY DIRECTIVES
     const budgetGuidelines: Record<string, string> = {
-      low: 'LOW BUDGET / ECONOMY & MINIMAL INGREDIENTS: Prioritize highly affordable, cost-effective staples and MAXIMIZE INGREDIENT OVERLAP across all recipes to keep shopping costs minimal. Standardize on 5-8 core ingredients across the entire week (e.g., bulk oats, eggs, canned black beans, rice, chicken thighs, frozen broccoli). Avoid introducing obscure or single-recipe spices/produce.',
-      moderate: 'MODERATE BUDGET / STANDARD: Balanced approach with accessible whole foods, standard lean proteins (e.g., chicken breast, 93/7 ground beef, tofu, salmon fillets), fresh seasonal produce, and everyday grains.',
-      high: 'HIGH BUDGET / PREMIUM: Gourmet/premium ingredients (e.g., ribeye steak, wild-caught salmon, organic produce, fresh berries, specialty cheeses, artisan grains, avocado, nuts, fresh herbs).',
+      low: 'LOW BUDGET / ECONOMY & MINIMAL INGREDIENTS: Prioritize highly affordable, cost-effective staples and MAXIMIZE INGREDIENT OVERLAP across all recipes to keep shopping costs minimal. Standardize on 5-8 core ingredients across the entire week (e.g., bulk oats, eggs, canned black beans, rice, chicken thighs/drumsticks, frozen broccoli). Avoid introducing obscure or single-recipe spices/produce.',
+      moderate: 'MODERATE BUDGET / STANDARD (< $10/LB PROTEINS): Focus on chicken (chicken breast, chicken thighs, drumsticks) and less expensive cuts of meat priced under $10/lb (e.g., pork tenderloin, pork chops, lean ground turkey, 90/10 or 93/7 ground beef, beef chuck roast, top sirloin), plus eggs, tofu, canned tuna, fresh seasonal produce, and everyday grains. Do NOT use expensive meats or seafood over $10/lb (such as fresh salmon fillets, ribeye, filet mignon, lamb, or scallops).',
+      high: 'HIGH BUDGET / PREMIUM: Gourmet/premium ingredients including proteins over $10/lb (e.g., wild-caught salmon fillets, ribeye steak, flank/skirt steak, shrimp, scallops, lamb, organic produce, fresh berries, specialty cheeses, artisan grains, avocado, nuts, fresh herbs).',
     };
 
     const activeBudgetInstruction =
@@ -183,11 +183,12 @@ Generate dynamic, highly varied recipe options strictly tailored to the client's
 
 MEASUREMENT & UNIT DIRECTIVES:
 - Always write ingredient quantities using standard US Imperial measurements (oz, lbs, cups, tbsp, tsp) rather than raw grams alone (e.g., "6 oz Chicken Breast", "1 cup Cooked Quinoa", "1 tbsp Olive Oil").
+- ALWAYS measure sweet potatoes, yams, and all potatoes by MASS/WEIGHT in ounces (oz) or pounds (lbs) — NEVER by volume/cups (e.g., write "8 oz Sweet Potato" or "6 oz Roasted Sweet Potato", NEVER "1 cup Sweet Potato").
 - Always explicitly state "Cooked" for prepared grains in recipes (e.g., "1 cup Cooked Brown Rice", "1 cup Cooked Quinoa", "1 cup Cooked Farro") unless the recipe literally uses raw oats/grains.
 - Do NOT write "170g Chicken Breast" — write "6 oz Chicken Breast" so our dual-unit converter formats it cleanly into Imperial / Metric.
 
 PHOTOGRAPHY QUERY DIRECTIVE:
-- For every recipe, include "imageSearchQuery": a concise, 2-to-4 word visual food photography search phrase describing the plated dish (e.g., "grilled chicken quinoa bowl", "seared salmon asparagus", "steak sweet potato"). Avoid brand names or cooking jargon in imageSearchQuery.
+- For every recipe, include "imageSearchQuery": a concise, 2-to-4 word visual food photography search phrase describing the plated dish (e.g., "grilled chicken quinoa bowl", "pork tenderloin sweet potato", "steak asparagus"). Avoid brand names or cooking jargon in imageSearchQuery.
 
 CREATIVE DIVERSITY INSTRUCTIONS:
 - Draw from an expansive global library of recipes and cuisines (e.g., Mediterranean, Asian, Latin, Middle Eastern, American, European).
@@ -228,12 +229,12 @@ Return JSON with this exact shape:
   "dinnerPool": [
     {
       "name": "Creative Dish Name",
-      "imageSearchQuery": "grilled salmon broccoli",
+      "imageSearchQuery": "pork tenderloin sweet potato",
       "calories": 700,
       "protein": 50,
       "carbs": 60,
       "fat": 18,
-      "ingredients": ["6 oz Salmon Fillet", "1 cup Steamed Broccoli", "1 tbsp Lemon Juice"],
+      "ingredients": ["6 oz Pork Tenderloin", "8 oz Sweet Potato", "1 cup Steamed Broccoli"],
       "instructions": ["Step 1..."],
       "familyFriendlyNote": "Optional note"
     }

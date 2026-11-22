@@ -832,7 +832,7 @@ export default function Home() {
                   </div>
                   <span className="text-[10px] text-gray-400 font-normal">
                     {tier === 'low' && 'Economy staples (Eggs, lentils, chicken thighs, oats)'}
-                    {tier === 'moderate' && 'Standard whole foods (Chicken breast, ground beef, salmon)'}
+                    {tier === 'moderate' && 'Chicken & cuts < $10/lb (Chicken breast/thighs, pork tenderloin, ground turkey/beef)'}
                     {tier === 'high' && 'Gourmet ingredients (Steaks, wild salmon, berries, herbs)'}
                   </span>
                 </button>

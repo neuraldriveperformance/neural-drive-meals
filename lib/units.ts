@@ -21,6 +21,8 @@ const DENSITY_CONVERSIONS: Record<string, number> = {
   pasta_cup: 100,
   barley_cup: 200,
   lentils_cup: 190,
+  sweet_potato_cup: 150,
+  potato_cup: 150,
   water_cup: 240,
   milk_cup: 245,
   oil_tbsp: 14,
@@ -44,14 +46,19 @@ const COOKED_TO_DRY_RATIO: Record<string, number> = {
 };
 
 const GRAIN_REGEX = /\b(rice|oats|oatmeal|quinoa|pasta|spaghetti|penne|macaroni|barley|farro|couscous|bulgur|grits|polenta|lentils)\b/i;
+const MASS_PRODUCE_REGEX = /\b(sweet potato|sweet potatoes|yam|yams|potato|potatoes)\b/i;
 
 export function isGrainItem(name: string): boolean {
   return GRAIN_REGEX.test(name.toLowerCase());
 }
 
+export function isMassMeasuredProduce(name: string): boolean {
+  return MASS_PRODUCE_REGEX.test(name.toLowerCase());
+}
+
 /**
- * Strips any pre-formatted dual-unit prefix (e.g., "2.8 cups / 476 g Cooked Farro" -> "2.8 cups Cooked Farro")
- * so downstream parsers never accidentally include "/ 476 g" in the ingredient name.
+- Strips any pre-formatted dual-unit prefix (e.g., "2.8 cups / 476 g Cooked Farro" -> "2.8 cups Cooked Farro")
+- so downstream parsers never accidentally include "/ 476 g" in the ingredient name.
  */
 export function stripDualUnitString(rawText: string): string {
   return rawText
@@ -63,9 +70,9 @@ export function stripDualUnitString(rawText: string): string {
 }
 
 /**
- * Converts a recipe grain quantity back to its raw dry uncooked equivalent
- * BEFORE name normalization strips modifiers. Defaults meal grains to cooked
- * unless explicitly labeled dry/uncooked/raw (or oats/flour).
+- Converts a recipe grain quantity back to its raw dry uncooked equivalent
+- BEFORE name normalization strips modifiers. Defaults meal grains to cooked
+- unless explicitly labeled dry/uncooked/raw (or oats/flour).
  */
 export function convertCookedGrainToDry(rawText: string, qty: number): number {
   const lower = rawText.toLowerCase();
@@ -92,7 +99,7 @@ export function determineCategory(name: string): string {
   if (/\b(chicken|beef|steak|turkey|salmon|shrimp|pork|fish|tuna|bacon|sausage|lamb|cod|tilapia|bison|venison|tofu|tempeh)\b/.test(lower)) {
     return 'Meat & Seafood';
   }
-  if (/\b(spinach|kale|onion|onions|garlic|pepper|peppers|bell pepper|jalapeno|broccoli|cauliflower|tomato|tomatoes|cherry tomatoes|roma tomatoes|lemon|lemons|lime|limes|avocado|avocados|berry|berries|strawberry|strawberries|blueberry|blueberries|raspberry|raspberries|apple|apples|banana|bananas|cilantro|parsley|basil|mint|lettuce|romaine|arugula|cucumber|cucumbers|zucchini|zucchinis|squash|carrot|carrots|celery|asparagus|green beans|potato|potatoes|sweet potato|sweet potatoes|mushroom|mushrooms|cabbage|ginger|scallion|scallions|green onion|green onions)\b/.test(lower)) {
+  if (/\b(spinach|kale|onion|onions|garlic|pepper|peppers|bell pepper|jalapeno|broccoli|cauliflower|tomato|tomatoes|cherry tomatoes|roma tomatoes|lemon|lemons|lime|limes|avocado|avocados|berry|berries|strawberry|strawberries|blueberry|blueberries|raspberry|raspberries|apple|apples|banana|bananas|cilantro|parsley|basil|mint|lettuce|romaine|arugula|cucumber|cucumbers|zucchini|zucchinis|squash|carrot|carrots|celery|asparagus|green beans|potato|potatoes|sweet potato|sweet potatoes|yam|yams|mushroom|mushrooms|cabbage|ginger|scallion|scallions|green onion|green onions)\b/.test(lower)) {
     return 'Produce';
   }
   if (/\b(milk|cheese|cheddar|mozzarella|parmesan|feta|yogurt|greek yogurt|butter|ghee|cream|sour cream|cottage cheese|egg|eggs|egg whites)\b/.test(lower)) {
@@ -156,6 +163,24 @@ function parseQuantity(rawQty: string): number {
   return total || 1;
 }
 
+function formatMassImperialAndMetric(totalOz: number, explicitGrams?: number): {
+  primaryAmount: string;
+  metricAmount: string;
+  baseGrams: number;
+} {
+  const baseGrams =
+    explicitGrams !== undefined ? Math.round(explicitGrams) : Math.round(totalOz * 28.3495);
+  const lbs = parseFloat((totalOz / 16).toFixed(2));
+  const roundedOz = parseFloat(totalOz.toFixed(1));
+
+  const primaryAmount =
+    lbs >= 1 ? `${lbs} lbs (${Math.round(totalOz)} oz)` : `${roundedOz} oz`;
+  const metricAmount =
+    baseGrams >= 1000 ? `${(baseGrams / 1000).toFixed(2)} kg` : `${baseGrams} g`;
+
+  return { primaryAmount, metricAmount, baseGrams };
+}
+
 export function standardizeIngredient(
   rawInput: string | any,
   mode: 'recipe' | 'grocery' = 'recipe'
@@ -211,12 +236,44 @@ export function standardizeIngredient(
       totalOz = qty * 4;
     }
 
-    baseGrams = unit === 'g' || unit === 'grams' ? Math.round(qty) : Math.round(totalOz * 28.3495);
-    const lbs = parseFloat((totalOz / 16).toFixed(2));
-    const roundedOz = parseFloat(totalOz.toFixed(1));
+    const formatted = formatMassImperialAndMetric(
+      totalOz,
+      unit === 'g' || unit === 'grams' ? qty : undefined
+    );
+    primaryAmount = formatted.primaryAmount;
+    metricAmount = formatted.metricAmount;
+    baseGrams = formatted.baseGrams;
+  }
 
-    primaryAmount = lbs >= 1 ? `${lbs} lbs (${Math.round(totalOz)} oz)` : `${roundedOz} oz`;
-    metricAmount = baseGrams >= 1000 ? `${(baseGrams / 1000).toFixed(2)} kg` : `${baseGrams} g`;
+  // --- RULE 1B: SWEET POTATOES & POTATOES (STRICTLY MASS: oz / lbs <-> g / kg) ---
+  else if (isMassMeasuredProduce(lowerName)) {
+    let totalOz = 0;
+    let explicitGrams: number | undefined = undefined;
+
+    if (unit === 'lb' || unit === 'lbs' || unit === 'pound' || unit === 'pounds') {
+      totalOz = qty * 16;
+    } else if (unit === 'oz' || unit === 'ounce' || unit === 'ounces') {
+      totalOz = qty;
+    } else if (unit === 'g' || unit === 'gram' || unit === 'grams') {
+      explicitGrams = qty;
+      totalOz = qty / 28.3495;
+    } else if (unit === 'kg' || unit === 'kilogram' || unit === 'kilograms') {
+      explicitGrams = qty * 1000;
+      totalOz = explicitGrams / 28.3495;
+    } else if (unit === 'cup' || unit === 'cups' || unit === 'c') {
+      // Convert any volumetric cups (~150g per cup) directly into mass
+      explicitGrams = qty * DENSITY_CONVERSIONS.sweet_potato_cup;
+      totalOz = explicitGrams / 28.3495;
+    } else {
+      // Count fallback (e.g., "1 medium sweet potato" ≈ 150g / 5.3 oz)
+      explicitGrams = qty * 150;
+      totalOz = explicitGrams / 28.3495;
+    }
+
+    const formatted = formatMassImperialAndMetric(totalOz, explicitGrams);
+    primaryAmount = formatted.primaryAmount;
+    metricAmount = formatted.metricAmount;
+    baseGrams = formatted.baseGrams;
   }
 
   // --- RULE 2: GRAINS & DRY STAPLES ---
@@ -252,14 +309,37 @@ export function standardizeIngredient(
     metricAmount = `${baseGrams} g`;
   }
 
-  // --- RULE 4: LIQUIDS, OILS & SPOON MEASURES (STEP-UP CASCADE) ---
-  else if (/\b(tbsp|tsp|tablespoon|tablespoons|teaspoon|teaspoons|cup|cups|c|fl oz|oz|ml|l)\b/.test(unit)) {
+  // --- RULE 4: SOLID WEIGHTS FOR PRODUCE/DAIRY/PANTRY (oz, lbs, g, kg) ---
+  else if (/\b(oz|ounce|ounces|lb|lbs|pound|pounds|g|gram|grams|kg|kilogram|kilograms)\b/.test(unit)) {
+    let totalOz = 0;
+    let explicitGrams: number | undefined = undefined;
+
+    if (unit === 'lb' || unit === 'lbs' || unit === 'pound' || unit === 'pounds') {
+      totalOz = qty * 16;
+    } else if (unit === 'oz' || unit === 'ounce' || unit === 'ounces') {
+      totalOz = qty;
+    } else if (unit === 'g' || unit === 'gram' || unit === 'grams') {
+      explicitGrams = qty;
+      totalOz = qty / 28.3495;
+    } else if (unit === 'kg' || unit === 'kilogram' || unit === 'kilograms') {
+      explicitGrams = qty * 1000;
+      totalOz = explicitGrams / 28.3495;
+    }
+
+    const formatted = formatMassImperialAndMetric(totalOz, explicitGrams);
+    primaryAmount = formatted.primaryAmount;
+    metricAmount = formatted.metricAmount;
+    baseGrams = formatted.baseGrams;
+  }
+
+  // --- RULE 5: LIQUIDS, OILS & SPOON MEASURES (STEP-UP CASCADE) ---
+  else if (/\b(tbsp|tsp|tablespoon|tablespoons|teaspoon|teaspoons|cup|cups|c|fl oz|ml|l)\b/.test(unit)) {
     let totalTbsp = 0;
 
     if (unit === 'tsp' || unit === 'teaspoon' || unit === 'teaspoons') totalTbsp = qty / 3;
     else if (unit === 'tbsp' || unit === 'tablespoon' || unit === 'tablespoons') totalTbsp = qty;
     else if (unit === 'cup' || unit === 'cups' || unit === 'c') totalTbsp = qty * 16;
-    else if (unit === 'fl oz' || unit === 'oz') totalTbsp = qty * 2;
+    else if (unit === 'fl oz') totalTbsp = qty * 2;
     else if (unit === 'ml') totalTbsp = qty / 14.7868;
     else if (unit === 'l') totalTbsp = (qty * 1000) / 14.7868;
 
@@ -277,14 +357,6 @@ export function standardizeIngredient(
     }
 
     metricAmount = totalMl >= 1000 ? `${(totalMl / 1000).toFixed(2)} L` : `${totalMl} ml`;
-  }
-
-  // --- RULE 5: PURE WEIGHTS FOR PRODUCE/DAIRY/PANTRY ---
-  else if (unit === 'g' || unit === 'gram' || unit === 'grams') {
-    baseGrams = Math.round(qty);
-    const oz = parseFloat((qty / 28.3495).toFixed(1));
-    primaryAmount = `${oz} oz`;
-    metricAmount = `${baseGrams} g`;
   }
 
   // --- RULE 6: PRODUCE / COUNT ITEMS ---
