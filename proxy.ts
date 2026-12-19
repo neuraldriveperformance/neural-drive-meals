@@ -2,6 +2,14 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
 export async function proxy(request: NextRequest) {
+  const url = request.nextUrl.clone();
+  const pathname = url.pathname;
+
+  // Let Stripe webhooks bypass Supabase session checks and /login redirects
+  if (pathname === '/api/stripe/webhook') {
+    return NextResponse.next();
+  }
+
   let response = NextResponse.next({
     request: {
       headers: request.headers,
@@ -35,9 +43,6 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const url = request.nextUrl.clone();
-  const pathname = url.pathname;
-
   // Define routes accessible to unauthenticated users
   const isPublicRoute = pathname === '/login' || pathname.startsWith('/auth');
 
@@ -58,6 +63,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|webm|SVG|PNG|JPG|JPEG|GIF|WEBP|MP4|WEBM)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|api/stripe/webhook|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|webm|SVG|PNG|JPG|JPEG|GIF|WEBP|MP4|WEBM)$).*)',
   ],
 };
